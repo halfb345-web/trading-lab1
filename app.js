@@ -32,14 +32,19 @@ const r=await fetch("https://api.twelvedata.com/time_series?symbol="+encodeURICo
 const j=await r.json();
 if(j.status==="error"||!j.values)throw new Error(j.message||"خطأ من Twelve Data");
 return pack(j.values.map(v=>[Date.parse(v.datetime.replace(" ","T")+"Z"),+v.open,+v.high,+v.low,+v.close]))}
+const REPO="halfb345-web/trading-lab1";
+async function fetchGH(s){
+const r=await fetch("https://raw.githubusercontent.com/"+REPO+"/data/"+s+"_"+S.tf+".json?b="+Math.floor(Date.now()/6e4));
+if(!r.ok)throw new Error(r.status===404?"ملف البيانات غير جاهز بعد (شغّل Action باسم market-data)":"HTTP "+r.status);
+const j=await r.json(),o=pack(j.t.map((t,i)=>[t,j.o[i],j.h[i],j.l[i],j.c[i]]));o.src=j.src;return o}
 function pack(a){a=a.filter(x=>x.every(v=>isFinite(v)));a.sort((x,y)=>x[0]-y[0]);
 const g=k=>Float64Array.from(a.map(x=>x[k]));return{t:g(0),o:g(1),h:g(2),l:g(3),c:g(4)}}
 
 async function fetchPair(s){
 const D=DATA[s]||(DATA[s]={at:0});D.busy=true;
-try{const raw=PAIRS[s].bn?await fetchBN(s):await fetchTD(s);
+try{const raw=PAIRS[s].bn?await fetchBN(s):(S.key?await fetchTD(s):await fetchGH(s));
 if(raw.c.length<CFG.WARM+20)throw new Error("بيانات قليلة");
-D.I=build(raw.o,raw.h,raw.l,raw.c,raw.t);D.err=null;D.at=Date.now();processPair(s)}
+D.I=build(raw.o,raw.h,raw.l,raw.c,raw.t);D.src=raw.src||null;D.err=null;D.at=Date.now();processPair(s)}
 catch(e){D.err=e.message||String(e);D.at=Date.now();if(/limit|credits|minute|run out/i.test(D.err))tdBlock=Date.now()+65000;render()}
 finally{D.busy=false}}
 
@@ -52,7 +57,7 @@ saveCtx(ctx);render()}
 
 async function tick(){
 if(document.hidden)return;const now=Date.now(),jobs=[];
-for(const s in PAIRS){const D=DATA[s]||(DATA[s]={at:0});if(D.busy||!PAIRS[s].bn)continue;if(now-D.at>=30000)jobs.push(fetchPair(s))}
+for(const s in PAIRS){const D=DATA[s]||(DATA[s]={at:0});if(D.busy||!(PAIRS[s].bn||!S.key))continue;if(now-D.at>=(PAIRS[s].bn?3e4:6e4))jobs.push(fetchPair(s))}
 if(S.key&&now>tdBlock&&now-lastTD>=8000&&credits()<780){
 let best=null;
 for(const s in PAIRS){if(!PAIRS[s].td)continue;const D=DATA[s]||(DATA[s]={at:0});if(D.busy)continue;
@@ -64,7 +69,6 @@ setInterval(tick,4000);document.addEventListener("visibilitychange",tick);
 
 /* ---------- العرض ---------- */
 function statusText(s){const D=DATA[s]||{};const P=PAIRS[s];
-if(P.td&&!S.key)return["يحتاج مفتاح Twelve Data",""];
 if(D.busy&&!D.I)return["جارٍ التحميل...",""];
 if(D.err&&!D.I)return["خطأ: "+D.err,"neg"];
 if(!D.I)return["في الانتظار...",""];
@@ -80,8 +84,8 @@ return["لا إشارة",""]}
 function render(){
 const nTD=Object.keys(PAIRS).filter(s=>PAIRS[s].td).length;
 const live=Object.values(DATA).filter(d=>d.I&&d.fresh).length;
-$("status").textContent="المصدر: Binance + Twelve Data · الإطار: "+TF[S.tf].lb+" · أزواج حية: "+live+"/"+Object.keys(PAIRS).length+" · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",hour12:false});
-$("credits").textContent="طلبات Twelve Data اليوم: "+credits()+" / 800"+(S.key?"":" (لا يوجد مفتاح)")+(tdBlock>Date.now()?" · انتظار حد الدقيقة":"");
+$("status").textContent="المصدر: Binance + "+(S.key?"Twelve Data":"Yahoo عبر GitHub")+" · الإطار: "+TF[S.tf].lb+" · أزواج حية: "+live+"/"+Object.keys(PAIRS).length+" · "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",hour12:false});
+$("credits").textContent="طلبات Twelve Data اليوم: "+credits()+" / 800"+(S.key?"":" (بدون مفتاح: المصدر GitHub)")+(tdBlock>Date.now()?" · انتظار حد الدقيقة":"");
 document.querySelectorAll("[data-tf]").forEach(b=>b.classList.toggle("on",b.dataset.tf===S.tf));
 // opportunities
 const sigs=Object.keys(PAIRS).filter(s=>DATA[s]&&DATA[s].res&&DATA[s].res.st==="sig"&&openJ(ctx,s)).sort((a,b)=>DATA[b].res.rank-DATA[a].res.rank);
@@ -92,7 +96,7 @@ oh+='<div class="opp'+(s===sel?" on":"")+'" data-s="'+s+'"><div class="oh"><b>'+
 '<div class="lv"><div><span>الدخول</span><b>'+f(s,e.entry)+'</b></div><div><span>الوقف SL</span><b class="neg">'+f(s,e.sl)+'</b></div><div><span>الهدف TP</span><b class="pos">'+f(s,e.tp)+'</b></div></div>'+
 '<div class="mu">اتفاق '+r.agree+"/"+r.total+" وكيل · نسبة المخاطرة للعائد 1:"+(CFG.TP/CFG.SL).toFixed(2)+(h&&h.n>=10?" · تاريخياً "+h.n+" صفقة، نجاح "+(100*h.w/h.n).toFixed(0)+"%":"")+'</div>'+
 '<div class="tb"><i style="width:'+Math.min(100,Math.round(Math.abs(r.score)*200))+'%"></i></div></div>'}
-$("opps").innerHTML=oh||'<div class="mu">لا توجد فرص قوية الآن. الوكلاء ينتظرون اتفاقاً كافياً بين استراتيجياتهم، وهذا طبيعي.'+(!S.key?" أدخل مفتاح Twelve Data في الإعدادات لإضافة الذهب والفوركس.":"")+"</div>";
+$("opps").innerHTML=oh||'<div class="mu">لا توجد فرص قوية الآن. الوكلاء ينتظرون اتفاقاً كافياً بين استراتيجياتهم، وهذا طبيعي.'+"</div>";
 // pairs table
 let ph="<tr><th>الزوج</th><th>السعر</th><th>الحالة</th><th>آخر شمعة</th></tr>";
 for(const s in PAIRS){const D=DATA[s]||{},[tx,cl]=statusText(s);
@@ -102,11 +106,11 @@ updateChart();renderLearn()}
 
 function updateChart(){
 const D=DATA[sel];
-if(!D||!D.I){chart.clear(PAIRS[sel].td&&!S.key?"أدخل مفتاح Twelve Data في الإعدادات":(D&&D.err?D.err:"جارٍ تحميل البيانات..."));$("ctitle").textContent=sel;return}
+if(!D||!D.I){chart.clear(D&&D.err?D.err:"جارٍ تحميل البيانات...");$("ctitle").textContent=sel;return}
 const I=D.I,e=openJ(ctx,sel),n=I.c.length;
 chart.setData(sel,{t:I.t,o:I.o,h:I.h,l:I.l,c:I.c,e1:I.ema[21],e2:I.ema[50],dec:PAIRS[sel].dec,tfLabel:S.tf==="1h"?"H1":"M15",
 lv:e?{d:e.d,entry:e.entry,sl:e.sl,tp:e.tp,te:e.te}:null});
-$("ctitle").textContent=sel+" · "+f(sel,I.c[n-1])+(e?(e.d>0?" · شراء":" · بيع"):"")}
+$("ctitle").textContent=sel+" · "+f(sel,I.c[n-1])+(e?(e.d>0?" · شراء":" · بيع"):"")+(D.src==="GC=F"||D.src==="SI=F"?" · عقد آجل "+D.src+" (قد يفرق عن السبوت)":"")}
 
 function renderLearn(){
 const J=ctx.mem.journal,done=J.filter(e=>e.st==="win"||e.st==="loss"),w=done.filter(e=>e.st==="win"),op=J.filter(e=>e.st==="open");
