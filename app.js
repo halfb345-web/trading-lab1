@@ -39,7 +39,8 @@ return pack(j.values.map(v=>[Date.parse(v.datetime.replace(" ","T")+"Z"),+v.open
 const REPO="halfb345-web/trading-lab1";
 async function fetchGH(s){
 const r=await fetch("https://raw.githubusercontent.com/"+REPO+"/data/"+s+"_"+S.tf+".json?b="+Math.floor(Date.now()/6e4));
-if(!r.ok)throw new Error(r.status===404?"ملف البيانات غير جاهز بعد (شغّل Action باسم market-data)":"HTTP "+r.status);
+if(!r.ok){let why="";try{const m=await(await fetch("https://raw.githubusercontent.com/"+REPO+"/data/meta.json?b="+Math.floor(Date.now()/6e4))).json();if(m.errors&&m.errors.length)why=" · السبب: "+m.errors[0].replace(/^.*: /,"")+" من Yahoo (يحجب سيرفرات GitHub). حل: مفتاح Twelve Data"}catch(e){}
+throw new Error((r.status===404?"لا توجد بيانات من GitHub":"HTTP "+r.status)+why)}
 const j=await r.json(),o=pack(j.t.map((t,i)=>[t,j.o[i],j.h[i],j.l[i],j.c[i]]));o.src=j.src;return o}
 function pack(a){a=a.filter(x=>x.every(v=>isFinite(v)));a.sort((x,y)=>x[0]-y[0]);
 const g=k=>Float64Array.from(a.map(x=>x[k]));return{t:g(0),o:g(1),h:g(2),l:g(3),c:g(4)}}
