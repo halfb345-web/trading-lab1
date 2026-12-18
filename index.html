@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مختبر وكلاء التداول - مباشر</title>
+<meta name="claude:search" content="Arabic live trading signals web app. Sixteen strategy agents learn from real market history and from their own live signal journal, then list the strongest opportunities with an MT5-style candlestick chart showing entry, stop loss and take profit. Data from Binance and Twelve Data.">
+<style>
+:root{--bg:#0e1116;--card:#161b22;--tx:#e8ebf0;--mu:#8b95a5;--bd:#262d38;--ac:#58a6ff;--gn:#26d07c;--rd:#f0463c;--yl:#f0b90b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;line-height:1.5}
+.w{max-width:980px;margin:0 auto;padding:12px}
+h1{font-size:1.2rem;margin:4px 0}h2{font-size:1rem;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:10px 0}
+.warn{border-color:#5a2a27;font-size:.82rem;color:#d9a29d}
+.mu{color:var(--mu);font-size:.82rem}
+.tabs{display:flex;gap:6px;margin:8px 0}
+button,select,input{font:inherit}
+button{padding:8px 14px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx);cursor:pointer}
+button.on,button.p{background:var(--ac);border-color:var(--ac);color:#04111f}
+input[type=text],input[type=password],select{padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);width:100%}
+.pane{display:none}.pane.on{display:block}
+.chead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.cwrap{direction:ltr;height:400px;border:1px solid var(--bd);border-radius:8px;overflow:hidden}
+canvas{width:100%;height:100%;display:block}
+.opps{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.opp{background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:10px;cursor:pointer}
+.opp.on{border-color:var(--ac)}
+.oh{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.tag{padding:1px 8px;border-radius:6px;font-size:.8rem;font-weight:700}
+.tag.buy{background:rgba(38,208,124,.18);color:var(--gn)}.tag.sell{background:rgba(240,70,60,.18);color:var(--rd)}
+.lv{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:6px}
+.lv span{display:block;font-size:.72rem;color:var(--mu)}.lv b{font-size:.95rem;direction:ltr;display:inline-block}
+.tb{height:6px;background:var(--bd);border-radius:3px;margin-top:6px}.tb i{display:block;height:100%;background:var(--ac);border-radius:3px}
+.pos{color:var(--gn)}.neg{color:var(--rd)}
+.sc{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.84rem}
+th,td{padding:5px 8px;text-align:right;border-bottom:1px solid var(--bd);white-space:nowrap}
+th{color:var(--mu);font-weight:600}
+tr.sel{background:rgba(88,166,255,.08)}tr[data-s]{cursor:pointer}
+ul{margin:0;padding-inline-start:18px;font-size:.84rem}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.k{background:var(--bg);border-radius:10px;padding:8px}.k b{display:block;font-size:1.15rem}.k span{font-size:.75rem;color:var(--mu)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row>*{flex:1;min-width:140px}
+label{font-size:.82rem;color:var(--mu);display:flex;flex-direction:column;gap:4px}
+</style>
+</head>
+<body>
+<div class="w">
+<h1>📈 مختبر وكلاء التداول — مباشر</h1>
+<div class="mu" id="status">جارٍ التحميل...</div>
+
+<div class="tabs">
+<button class="on" data-tab="t1">الفرص</button>
+<button data-tab="t2">التعلّم والسجل</button>
+<button data-tab="t3">الإعدادات</button>
+</div>
+
+<div class="pane on" id="t1">
+<div class="card">
+<div class="chead"><b id="ctitle">الشارت</b>
+<span><button data-tf="15m">15د</button> <button data-tf="1h">1س</button> <button id="rv">⟲</button></span></div>
+<div class="cwrap"><canvas id="cv"></canvas></div>
+<div class="mu" style="margin-top:6px">اسحب للتحريك · عجلة الماوس أو قرص بإصبعين للتكبير · الخطوط: أخضر = الهدف TP، أصفر = الدخول، أحمر = وقف الخسارة SL</div>
+</div>
+<div class="card"><h2>🎯 أقوى الفرص الآن</h2><div id="opps" class="opps"></div></div>
+<div class="card"><h2>كل الأزواج</h2><div class="sc"><table id="pairs"></table></div></div>
+</div>
+
+<div class="pane" id="t2">
+<div class="card"><h2>السجل الحي (خارج العينة)</h2>
+<div class="mu" style="margin-bottom:8px">كل إشارة تظهر لك تُسجَّل وتُتابَع حتى تصل TP أو SL، ثم يتعلم منها الوكلاء. هذا هو المقياس الصادق للأداء.</div>
+<div id="jsum" class="g"></div>
+<div class="sc" style="margin-top:8px"><table id="jtab"></table></div></div>
+<div class="card"><h2>التدريب على التاريخ الحقيقي</h2>
+<div class="mu" style="margin-bottom:6px">تعلّم داخل العينة: الأرقام هنا متفائلة بطبيعتها، لا تعتمد عليها وحدها.</div>
+<div class="sc"><table id="htab"></table></div>
+<p class="mu" id="banned"></p></div>
+<div class="card"><h2>الوكلاء وثقتهم</h2><div class="sc"><table id="atab"></table></div></div>
+<div class="card"><h2>الحكمة المكتسبة والدروس</h2><ul id="wis"></ul></div>
+</div>
+
+<div class="pane" id="t3">
+<div class="card"><h2>مفتاح Twelve Data (الذهب، الفوركس، الفضة، النفط)</h2>
+<div class="mu" style="margin-bottom:8px">سجّل مجاناً في twelvedata.com وانسخ الـ API Key. يُحفظ في متصفحك فقط ولا يُرسل لأي جهة غير Twelve Data. الخطة المجانية: 800 طلب يومياً و8 في الدقيقة. العملات الرقمية تأتي من Binance بدون مفتاح.</div>
+<div class="row"><label>API Key<input type="password" id="key" autocomplete="off"></label>
+<label>تحديث كل<select id="ref"><option value="5">5 دقائق</option><option value="10">10 دقائق</option><option value="15">15 دقيقة</option><option value="30">30 دقيقة</option></select></label>
+<button class="p" id="save">حفظ</button></div>
+<div class="mu" id="credits" style="margin-top:8px"></div></div>
+<div class="card"><h2>الذاكرة</h2><button id="wipe">مسح ذاكرة الوكلاء والسجل</button></div>
+<div class="card warn">⚠️ أداة تحليل وتعليم فقط وماشي توصية مالية. لا يوجد نظام يضمن الربح. الأسعار من Binance وTwelve Data وقد تختلف قليلاً عن شاشة وسيطك (MT5)، خصوصاً السبريد. تحقق من السعر في منصتك قبل أي تنفيذ، وجرّب على حساب تجريبي.</div>
+</div>
+</div>
+<script src="engine.js"></script>
+<script src="chart.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
