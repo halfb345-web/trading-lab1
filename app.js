@@ -20,12 +20,16 @@ const bump=()=>{try{localStorage.setItem(ck(),credits()+1)}catch(e){}};
 function weekendClosed(){const d=new Date(),w=d.getUTCDay(),h=d.getUTCHours();return w===6||(w===5&&h>=22)||(w===0&&h<22)}
 
 /* ---------- جلب البيانات ---------- */
+/* العملات الرقمية: مصادر متعددة بالتتابع (Binance ثم Bybit ثم OKX)، ينتقل للتالي عند الفشل */
 async function fetchBN(s){
-let rows=null,err;
-for(const host of["https://api.binance.com","https://data-api.binance.vision"]){
-try{const r=await fetch(host+"/api/v3/klines?symbol="+PAIRS[s].bn+"&interval="+TF[S.tf].bn+"&limit=1000");if(!r.ok)throw new Error("HTTP "+r.status);rows=await r.json();break}catch(e){err=e}}
-if(!rows)throw err||new Error("Binance");
-return pack(rows.map(r=>[+r[0],+r[1],+r[2],+r[3],+r[4]]))}
+const b=PAIRS[s].bn,iv=S.tf==="1h"?{bn:"1h",by:"60",ok:"1H"}:{bn:"15m",by:"15",ok:"15m"},errs=[];
+const src=[
+["Binance",async()=>{const r=await fetch("https://api.binance.com/api/v3/klines?symbol="+b+"&interval="+iv.bn+"&limit=1000");if(!r.ok)throw new Error("HTTP "+r.status);return(await r.json()).map(x=>[+x[0],+x[1],+x[2],+x[3],+x[4]])}],
+["Binance-vision",async()=>{const r=await fetch("https://data-api.binance.vision/api/v3/klines?symbol="+b+"&interval="+iv.bn+"&limit=1000");if(!r.ok)throw new Error("HTTP "+r.status);return(await r.json()).map(x=>[+x[0],+x[1],+x[2],+x[3],+x[4]])}],
+["Bybit",async()=>{const r=await fetch("https://api.bybit.com/v5/market/kline?category=spot&symbol="+b+"&interval="+iv.by+"&limit=1000");if(!r.ok)throw new Error("HTTP "+r.status);const j=await r.json();if(!j.result||!j.result.list)throw new Error("Bybit");return j.result.list.map(x=>[+x[0],+x[1],+x[2],+x[3],+x[4]])}],
+["OKX",async()=>{const r=await fetch("https://www.okx.com/api/v5/market/candles?instId="+b.replace("USDT","-USDT")+"&bar="+iv.ok+"&limit=300");if(!r.ok)throw new Error("HTTP "+r.status);const j=await r.json();if(!j.data)throw new Error("OKX");return j.data.map(x=>[+x[0],+x[1],+x[2],+x[3],+x[4]])}]];
+for(const[name,fn]of src){try{const rows=await fn();if(rows.length>=CFG.WARM+20){const o=pack(rows);o.src=name;return o}errs.push(name+": بيانات قليلة")}catch(e){errs.push(name+": "+(e.message||e))}}
+throw new Error("كل مصادر العملات فشلت: "+errs.join(" | "))}
 async function fetchTD(s){
 bump();
 const r=await fetch("https://api.twelvedata.com/time_series?symbol="+encodeURIComponent(PAIRS[s].td)+"&interval="+TF[S.tf].td+"&outputsize=1000&order=asc&timezone=UTC&apikey="+encodeURIComponent(S.key));
@@ -44,7 +48,7 @@ async function fetchPair(s){
 const D=DATA[s]||(DATA[s]={at:0});D.busy=true;
 try{const raw=PAIRS[s].bn?await fetchBN(s):(S.key?await fetchTD(s):await fetchGH(s));
 if(raw.c.length<CFG.WARM+20)throw new Error("بيانات قليلة");
-D.I=build(raw.o,raw.h,raw.l,raw.c,raw.t);D.src=raw.src||null;D.err=null;D.at=Date.now();processPair(s)}
+D.I=build(raw.o,raw.h,raw.l,raw.c,raw.t);D.src=raw.src||null;D.srcTxt=raw.src||"";D.err=null;D.at=Date.now();processPair(s)}
 catch(e){D.err=e.message||String(e);D.at=Date.now();if(/limit|credits|minute|run out/i.test(D.err))tdBlock=Date.now()+65000;render()}
 finally{D.busy=false}}
 
@@ -110,7 +114,7 @@ if(!D||!D.I){chart.clear(D&&D.err?D.err:"جارٍ تحميل البيانات...
 const I=D.I,e=openJ(ctx,sel),n=I.c.length;
 chart.setData(sel,{t:I.t,o:I.o,h:I.h,l:I.l,c:I.c,e1:I.ema[21],e2:I.ema[50],dec:PAIRS[sel].dec,tfLabel:S.tf==="1h"?"H1":"M15",
 lv:e?{d:e.d,entry:e.entry,sl:e.sl,tp:e.tp,te:e.te}:null});
-$("ctitle").textContent=sel+" · "+f(sel,I.c[n-1])+(e?(e.d>0?" · شراء":" · بيع"):"")+(D.src==="GC=F"||D.src==="SI=F"?" · عقد آجل "+D.src+" (قد يفرق عن السبوت)":"")}
+$("ctitle").textContent=sel+" · "+f(sel,I.c[n-1])+(e?(e.d>0?" · شراء":" · بيع"):"")+(D.src==="GC=F"||D.src==="SI=F"?" · عقد آجل "+D.src+" (قد يفرق عن السبوت)":(D.src&&D.src!=="Binance"&&PAIRS[sel].bn?" · مصدر: "+D.src:""))}
 
 function renderLearn(){
 const J=ctx.mem.journal,done=J.filter(e=>e.st==="win"||e.st==="loss"),w=done.filter(e=>e.st==="win"),op=J.filter(e=>e.st==="open");

@@ -21,6 +21,8 @@ jobs:
         with:
           node-version: 20
       - run: node scripts/fetch-data.js out
+        env:
+          TD_KEY: ${{ secrets.TD_KEY }}
       - name: publish to data branch
         run: |
           cd out
